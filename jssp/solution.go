@@ -9,6 +9,7 @@ import (
 type Solution struct {
 	ins *Instance
 	digraph *DiGraph
+	makespan int
 	cost float64
 	machines []*Operation
 }
@@ -29,6 +30,7 @@ func (s *Solution) ComputeCost() float64 {
 
 	c := (ms - lb) / (ub - lb) + lb * inCicle
 	s.cost = c
+	s.makespan = makespan
 
 	fmt.Printf("ms: %f, lb: %f, ub: %f, inCicle: %f\n", ms, lb, ub, inCicle)
 	return c
@@ -218,6 +220,12 @@ func (s *Solution) String() string {
 		b.WriteRune('\n')
 
 	}
+	b.WriteString("Makespan: ")
+	b.WriteString(strconv.Itoa(s.makespan))
+	b.WriteRune('\n')
+	b.WriteString("Cost: ")
+	b.WriteString(strconv.FormatFloat(s.cost, 'f', -1, 64))
+	b.WriteRune('\n')
 	return b.String()
 }
 
