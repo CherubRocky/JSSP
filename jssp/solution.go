@@ -10,6 +10,7 @@ type Solution struct {
 	ins *Instance
 	digraph *DiGraph
 	makespan int
+	cicledV int
 	cost float64
 	machines []*Operation
 }
@@ -31,6 +32,7 @@ func (s *Solution) ComputeCost() float64 {
 	c := (ms - lb) / (ub - lb) + lb * inCicle
 	s.cost = c
 	s.makespan = makespan
+	s.cicledV = vic
 
 	fmt.Printf("ms: %f, lb: %f, ub: %f, inCicle: %f\n", ms, lb, ub, inCicle)
 	return c
@@ -183,18 +185,24 @@ func (s *Solution) reconfigureMachineBlock(mach int) {
 		op.InDegree = 0
 		
 		if op.ID % s.ins.OpsXJob != 0 {
-			op.InDegree = 1
+			op.InDegree++
+		}
+
+		if i > start {
+			op.InDegree++
 		}
 
 		// connect to next op
-		if i < end-1 {
-			nextOp := s.machines[i+1]
-			op.NextMachine = nextOp.ID
-			nextOp.InDegree++
+		if i < end - 1 {
+			op.NextMachine = s.machines[i + 1].ID
 		} else {
 			op.NextMachine = -1
 		}
 	}
+}
+
+func (s *Solution) Feasible() bool {
+	return s.cicledV == 0
 }
 
 func (s *Solution) String() string {
@@ -225,6 +233,13 @@ func (s *Solution) String() string {
 	b.WriteRune('\n')
 	b.WriteString("Cost: ")
 	b.WriteString(strconv.FormatFloat(s.cost, 'f', -1, 64))
+	b.WriteRune('\n')
+	b.WriteString("Feasible? ")
+	if !s.Feasible() {
+		b.WriteString("no")
+	} else {
+		b.WriteString("yes")
+	}
 	b.WriteRune('\n')
 	return b.String()
 }

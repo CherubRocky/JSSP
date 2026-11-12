@@ -6,6 +6,7 @@ type Egg interface {
 	Neighbour() Egg
 	Fly() Egg
 	Cost() float64
+	String() string
 	//	Feasible() bool
 }
 
