@@ -1,6 +1,10 @@
 package jssp
 
-import "fmt"
+import (
+	"strconv"
+	"strings"
+	"fmt"
+)
 
 type Solution struct {
 	ins *Instance
@@ -189,5 +193,31 @@ func (s *Solution) reconfigureMachineBlock(mach int) {
 			op.NextMachine = -1
 		}
 	}
+}
+
+func (s *Solution) String() string {
+	var b strings.Builder
+	counter := 0
+	for m := 0; m < s.ins.M; m++ {
+		b.WriteRune('[')
+		b.WriteRune(']')
+		for o := 0; o < s.ins.OpsXMach; o++ {
+			b.WriteRune('[')
+			// Writing operation data
+			id := s.machines[counter].ID
+			b.WriteString(strconv.Itoa(s.machines[counter].Job))
+			b.WriteString(", ")
+			posJob := id % s.ins.OpsXJob
+			b.WriteString(strconv.Itoa(posJob))
+			b.WriteString(", ")
+			b.WriteString(strconv.Itoa(s.machines[counter].Span))
+			
+			b.WriteString("], ")
+			counter++
+		}
+		b.WriteRune('\n')
+
+	}
+	return b.String()
 }
 
