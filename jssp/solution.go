@@ -205,12 +205,13 @@ func (s *Solution) Feasible() bool {
 	return s.cicledV == 0
 }
 
+
+// String creates a representation of the solution ordered by machine.
 func (s *Solution) String() string {
 	var b strings.Builder
 	counter := 0
 	for m := 0; m < s.ins.M; m++ {
 		b.WriteRune('[')
-		b.WriteRune(']')
 		for o := 0; o < s.ins.OpsXMach; o++ {
 			b.WriteRune('[')
 			// Writing operation data
@@ -225,6 +226,7 @@ func (s *Solution) String() string {
 			b.WriteString("], ")
 			counter++
 		}
+		b.WriteRune(']')
 		b.WriteRune('\n')
 
 	}
