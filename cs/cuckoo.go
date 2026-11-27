@@ -22,8 +22,8 @@ type CuckooSearch struct {
 	rng *rand.Rand	
 }
 
-func NewCuckooSearch(numberNests, numberGenerations int, rejectProb float64, f EggFactory) *CuckooSearch {
-	pcg := rand.NewPCG(4, 0)
+func NewCuckooSearch(seed uint64, numberNests, numberGenerations int, rejectProb float64, f EggFactory) *CuckooSearch {
+	pcg := rand.NewPCG(seed, 0)
 	generator := rand.New(pcg)
 	cs := &CuckooSearch{
 		nestsNumber: numberNests,

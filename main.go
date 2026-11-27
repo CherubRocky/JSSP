@@ -45,7 +45,7 @@ func run() error {
 		return eggAdapter{ins.RandomSol()}
 	}
 
-	cuckooSearch := cs.NewCuckooSearch(*nests, *gens, *catchProb, f)
+	cuckooSearch := cs.NewCuckooSearch(*seed ,*nests, *gens, *catchProb, f)
 
 	bestSolution := cuckooSearch.Search()
 

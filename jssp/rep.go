@@ -89,6 +89,7 @@ func (ins *Instance) RandomSol() *Solution {
 	x := make([]Operation, len(ins.Jobs))
 	copy(x, ins.Jobs)
 	jobSlice := pointerSlice(x)
+	ins.connectJob(jobSlice)
 	machPointers := make([]*Operation, len(jobSlice))
 	copy(machPointers, jobSlice)
 	slices.SortStableFunc(machPointers, func(a, b *Operation) int {
@@ -97,7 +98,10 @@ func (ins *Instance) RandomSol() *Solution {
 		return 1
 	})
 	machSlice := ins.connectMachine(machPointers)
-	return NewSolution(ins, jobSlice, machSlice)
+	ns := NewSolution(ins, jobSlice, machSlice)
+
+	ns.debugCheck("RandomSol")
+	return ns
 }
 
 func (ins *Instance) connectJob(op []*Operation) {

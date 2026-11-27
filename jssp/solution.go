@@ -34,7 +34,7 @@ func (s *Solution) ComputeCost() float64 {
 	s.makespan = makespan
 	s.cicledV = vic
 
-	fmt.Printf("ms: %f, lb: %f, ub: %f, inCicle: %f\n", ms, lb, ub, inCicle)
+	// fmt.Printf("ms: %f, lb: %f, ub: %f, inCicle: %f\n", ms, lb, ub, inCicle)
 	return c
 }
 
@@ -55,6 +55,8 @@ func (s *Solution) Neighbour() *Solution {
 	}
 	neigh.swapMachine(machSelected, machOp1, machOp2)
 	neigh.ComputeCost()
+
+	neigh.debugCheck("Neighbour")
 	return neigh
 }
 
@@ -172,6 +174,7 @@ func (s *Solution) Fly() *Solution {
 	
 	neigh.ComputeCost()
 
+	neigh.debugCheck("Fly")
 	return neigh
 }
 
@@ -246,3 +249,67 @@ func (s *Solution) String() string {
 	return b.String()
 }
 
+
+// Cheat
+func (s *Solution) debugCheck(origen string) {
+	for i, op := range s.digraph.Ops {
+		if op.ID != i || op.Job != i/s.ins.OpsXJob {
+			panic(fmt.Sprintf("%s: IDs inconsistentes en %d (ID=%d Job=%d)",
+				origen, i, op.ID, op.Job))
+		}
+	}
+	for i, op := range s.machines {
+		if s.digraph.Ops[op.ID] != op {
+			panic(fmt.Sprintf("%s: machines[%d] no apunta al mismo objeto que digraph.Ops", origen, i))
+		}
+	}
+	if !s.arcsConsistent() { // la de rebuildArcs de antes
+		panic(origen + ": arcos desincronizados")
+	}
+}
+
+func (s *Solution) rebuildArcs() {
+	for _, op := range s.digraph.Ops {
+		op.InDegree, op.NextJob, op.NextMachine = 0, -1, -1
+	}
+	for _, op := range s.digraph.Ops {
+		if op.ID%s.ins.OpsXJob != 0 {
+			op.InDegree++
+		}
+		if (op.ID+1)%s.ins.OpsXJob != 0 {
+			op.NextJob = op.ID + 1
+		}
+	}
+	for i, op := range s.machines {
+		if i%s.ins.OpsXMach != 0 {
+			op.InDegree++
+		}
+		if (i+1)%s.ins.OpsXMach != 0 {
+			op.NextMachine = s.machines[i+1].ID
+		}
+	}
+}
+
+// arcsConsistent devuelve false si los arcos no correspondían a s.machines
+// (y los deja corregidos).
+func (s *Solution) arcsConsistent() bool {
+	type st struct{ in, nj, nm int }
+	antes := make([]st, len(s.digraph.Ops))
+	for i, op := range s.digraph.Ops {
+		antes[i] = st{op.InDegree, op.NextJob, op.NextMachine}
+	}
+	s.rebuildArcs()
+	ok := true
+	n := 0
+	for i, op := range s.digraph.Ops {
+		ahora := st{op.InDegree, op.NextJob, op.NextMachine}
+		if antes[i] != ahora {
+			ok = false
+			if n < 5 {
+				fmt.Printf("op %d (job %d): tenía %+v, debería %+v\n", i, op.Job, antes[i], ahora)
+				n++
+			}
+		}
+	}
+	return ok
+}
