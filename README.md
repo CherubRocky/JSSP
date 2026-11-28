@@ -1,10 +1,10 @@
 # Job Shop Scheduling con Cuckoo Search
 
 **Autor:** Rodrigo Zaldivar Alanis
-**Institución:** Facultad de Ciencias, UNAM
+Facultad de Ciencias, UNAM
 **Materia:** Heurísticas de optimización combinatoria
 
-Solucionador del *Job Shop Scheduling Problem* (JSSP) que minimiza el makespan
+Programa que resuelve *Job Shop Scheduling Problem* (JSSP) que minimiza el makespan
 con una versión discreta de **Cuckoo Search**, escrita en Go.
 
 ## Requisitos
@@ -44,14 +44,14 @@ Con los valores por defecto (instancia `instances/JSSP_40_40.txt`, semilla 4):
 Ejemplo con todos los parámetros explícitos:
 
 ```bash
-./solver --file instances/JSSP_40_40.txt --seed 1 --nests 20 --evals 200000 \
+./solver --file instances/JSSP_40_40.txt --seed 1 --nests 20 --evals 500000 \
          --pa 0.05 --beta 1.5 --kmax 10 --pcrit 0.5 --csv corrida.csv
 ```
 
 También se puede correr sin compilar:
 
 ```bash
-go run . --evals 20000
+go run . --evals 500000
 ```
 
 ### Parámetros
