@@ -125,12 +125,13 @@ done
 
 ```
 .
-├── main.go        # lectura de parámetros y ejecución
-├── cli/           # lectura de archivos
-├── cs/            # Cuckoo Search (independiente del problema)
-├── jssp/          # instancia, solución, grafo y evaluación del makespan
-├── report/        # reporte con los resultados obtenidos
-└── instances/     # instancias de prueba
+├── main.go          # lectura de parámetros y ejecución
+├── bestsol40_40.txt # codificación acordada de la solución
+├── cli/             # lectura de archivos
+├── cs/              # Cuckoo Search (independiente del problema)
+├── jssp/            # instancia, solución, grafo y evaluación del makespan
+├── report/          # reporte con los resultados obtenidos
+└── instances/       # instancias de prueba
 ```
 
 ## Nota para depuración
