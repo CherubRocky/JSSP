@@ -1,14 +1,14 @@
 package main
 
-import(
-	"github.com/CherubRocky/JSSP/jssp"
-	"github.com/CherubRocky/JSSP/cli"
-	"github.com/CherubRocky/JSSP/cs"
-	
-	"math/rand/v2"
+import (
 	"flag"
 	"fmt"
+	"math/rand/v2"
 	"os"
+
+	"github.com/CherubRocky/JSSP/cli"
+	"github.com/CherubRocky/JSSP/cs"
+	"github.com/CherubRocky/JSSP/jssp"
 )
 
 func main() {
@@ -19,40 +19,59 @@ func main() {
 }
 
 func run() error {
-	seed := flag.Uint64("seed", 4, "Usage: --seed <postive int>")
-	filePath := flag.String("file", "instances/JSSP_40_40.txt", "Usage: --file <path to file>")
-	nests := flag.Int("nests", 20, "Usage: --nests <postive int>")
-	gens := flag.Int("gens", 500, "Usage: --gens <postive int>")
-	catchProb := flag.Float64("catch-prob", 0.2, "Usage: --gens <rational number in range [0, 1)>")
+	seed := flag.Uint64("seed", 4, "semilla (entero positivo)")
+	filePath := flag.String("file", "instances/JSSP_40_40.txt", "ruta de la instancia")
+	nests := flag.Int("nests", 20, "número de nidos")
+	maxEvals := flag.Int("evals", 200000, "presupuesto de evaluaciones")
+	pa := flag.Float64("pa", 0.05, "probabilidad de abandono de un nido, en [0, 1)")
+	beta := flag.Float64("beta", 1.5, "forma de la cola de Pareto")
+	kmax := flag.Int("kmax", 10, "tope de movimientos por vuelo")
+	csvPath := flag.String("csv", "", "si se da, guarda la convergencia en este CSV")
 	flag.Parse()
-	
-	sins, err := cli.MyReadFile(*filePath)
 
+	sins, err := cli.MyReadFile(*filePath)
 	if err != nil {
 		return fmt.Errorf("Error reading instance file %s: %w", *filePath, err)
 	}
 
-	// create instance
-	pcg := rand.NewPCG(*seed, 0)
-	rng := rand.New(pcg)
+	rng := rand.New(rand.NewPCG(*seed, 0))
 	ins, err := jssp.NewInstance(sins, rng)
-	
 	if err != nil {
 		return fmt.Errorf("Error parsing instance file %s: %w", *filePath, err)
 	}
-	
+
+	// we tell cs how to get new, fresh eggs (random solution)
 	var f cs.EggFactory = func() cs.Egg {
 		return eggAdapter{ins.RandomSol()}
 	}
 
-	cuckooSearch := cs.NewCuckooSearch(*seed ,*nests, *gens, *catchProb, f)
+	cfg := cs.Config{
+		Seed:*seed,
+		Nests: *nests,
+		MaxEvals: *maxEvals,
+		PA: *pa,
+		Beta: *beta,
+		KMax: *kmax,
+	}
+	cuckooSearch := cs.NewCuckooSearch(cfg, f, ins.Evals)
+	best := cuckooSearch.Search()
 
-	bestSolution := cuckooSearch.Search()
+	fmt.Printf("Best solution:\n%s", best.String())
+	fmt.Printf("Makespan: %d (LB %d)\n", best.Makespan(), ins.LB)
+	fmt.Printf("Feasible: %v\n", best.Feasible())
+	fmt.Printf("Evaluations: %d\n", ins.Evals())
 
-	// Missing String Method in interface and implementation
-	fmt.Printf("Best solution: %s\n", bestSolution.String())
-	fmt.Printf("Cost: %f\n", bestSolution.Cost())
-
+	if *csvPath != "" {
+		file, err := os.Create(*csvPath)
+		if err != nil {
+			return fmt.Errorf("Error creating %s: %w", *csvPath, err)
+		}
+		defer file.Close()
+		fmt.Fprintln(file, "evals,makespan,feasible")
+		for _, p := range cuckooSearch.History {
+			fmt.Fprintf(file, "%d,%d,%v\n", p.Evals, p.Makespan, p.Feasible)
+		}
+	}
 	return nil
 }
 
@@ -61,5 +80,4 @@ type eggAdapter struct {
 	*jssp.Solution
 }
 
-func (a eggAdapter) Neighbour() cs.Egg { return eggAdapter{a.Solution.Neighbour()} }
-func (a eggAdapter) Fly() cs.Egg { return eggAdapter{a.Solution.Fly()} }
+func (a eggAdapter) Walk(k int) cs.Egg { return eggAdapter{a.Solution.Walk(k)} }

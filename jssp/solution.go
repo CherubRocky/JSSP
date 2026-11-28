@@ -1,127 +1,124 @@
 package jssp
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
-	"fmt"
 )
 
+// used for consistency checks
+const debug = false
+
 type Solution struct {
-	ins *Instance
-	digraph *DiGraph
+	ins      *Instance
+	digraph  *DiGraph
 	makespan int
-	cicledV int
-	cost float64
+	cicledV  int
+	cost     float64
 	machines []*Operation
 }
 
 func NewSolution(i *Instance, jobs, machs []*Operation) *Solution {
-	sol := &Solution{ins: i, machines: machs,}
+	sol := &Solution{ins: i, machines: machs}
 	sol.digraph = &DiGraph{jobs}
 	sol.ComputeCost()
 	return sol
 }
 
+// ComputeCost evaluates the solution's cost
 func (s *Solution) ComputeCost() float64 {
+	s.ins.evals++
 	makespan, vic := s.digraph.Makespan()
 	ms := float64(makespan)
 	lb := float64(s.ins.LB)
 	ub := float64(s.ins.UB)
 	inCicle := float64(vic)
 
-	c := (ms - lb) / (ub - lb) + lb * inCicle
+	c := (ms-lb)/(ub-lb) + lb*inCicle
 	s.cost = c
 	s.makespan = makespan
 	s.cicledV = vic
-
-	// fmt.Printf("ms: %f, lb: %f, ub: %f, inCicle: %f\n", ms, lb, ub, inCicle)
 	return c
 }
 
 func (s *Solution) Cost() float64 {
-	if s.cost < 0 {
-		return s.ComputeCost()
-	}
 	return s.cost
 }
 
-func (s *Solution) Neighbour() *Solution {
-	neigh := s.clone()
-	machSelected := s.ins.rng.IntN(s.ins.M)
-	machOp1 := s.ins.rng.IntN(s.ins.OpsXMach)
-	machOp2 := s.ins.rng.IntN(s.ins.OpsXMach)
-	for machOp1 == machOp2 {
-		machOp2 = s.ins.rng.IntN(s.ins.OpsXMach)
-	}
-	neigh.swapMachine(machSelected, machOp1, machOp2)
-	neigh.ComputeCost()
+func (s *Solution) Makespan() int {
+	return s.makespan
+}
 
-	neigh.debugCheck("Neighbour")
+func (s *Solution) Feasible() bool {
+	return s.cicledV == 0
+}
+
+// Walk does k swaps in random machines
+// Makes an evaluation just at the end. If its found to be unfeasible, it gets repaired
+func (s *Solution) Walk(k int) *Solution {
+	neigh := s.clone()
+	for range k {
+		mach := s.ins.rng.IntN(s.ins.M)
+		pos := s.ins.rng.IntN(s.ins.OpsXMach - 1)
+		neigh.swapMachine(mach, pos, pos+1)
+	}
+	neigh.ComputeCost()
+	if neigh.cicledV > 0 {
+		neigh.repair()
+		neigh.ComputeCost()
+	}
+	if debug {
+		neigh.debugCheck("Walk")
+	}
 	return neigh
 }
 
 func (s *Solution) swapMachine(mach, posA, posB int) {
-	truePosA := mach * s.ins.OpsXMach + posA
-	truePosB := mach * s.ins.OpsXMach + posB
-	tmp := s.machines[truePosA]
-	// put b in original position a
-	s.machines[truePosA] = s.machines[truePosB]
-	// put a in original position b
-	s.machines[truePosB] = tmp
+	truePosA := mach*s.ins.OpsXMach + posA
+	truePosB := mach*s.ins.OpsXMach + posB
+	s.machines[truePosA], s.machines[truePosB] = s.machines[truePosB], s.machines[truePosA]
 
-	// reconfigure
 	s.reconfigure(truePosA)
 	s.reconfigure(truePosB)
 }
 
+// reconfigures the machPos machine
 func (s *Solution) reconfigure(machPos int) {
 	id := s.machines[machPos].ID
 	s.machines[machPos].InDegree = 0
 	s.machines[machPos].NextMachine = -1
 	s.machines[machPos].NextJob = -1
 	if s.HasJobPredecessor(id) {
-		s.digraph.Ops[id - 1].NextJob = id
+		s.digraph.Ops[id-1].NextJob = id
 		s.machines[machPos].InDegree += 1
 	}
 	if s.HasMachinePredecessor(machPos) {
-		s.machines[machPos - 1].NextMachine = id
+		s.machines[machPos-1].NextMachine = id
 		s.machines[machPos].InDegree += 1
 	}
 	if s.HasJobSuccessor(id) {
 		s.digraph.Ops[id].NextJob = id + 1
 	}
 	if s.HasMachineSuccessor(machPos) {
-		idSucc := s.machines[machPos + 1].ID
+		idSucc := s.machines[machPos+1].ID
 		s.machines[machPos].NextMachine = idSucc
 	}
 }
 
 func (s *Solution) HasJobPredecessor(opID int) bool {
-	if opID % s.ins.OpsXJob == 0 {
-		return false
-	}
-	return true
+	return opID%s.ins.OpsXJob != 0
 }
 
 func (s *Solution) HasMachinePredecessor(machPos int) bool {
-	if machPos % s.ins.OpsXMach == 0 {
-		return false
-	}
-	return true
+	return machPos%s.ins.OpsXMach != 0
 }
 
 func (s *Solution) HasJobSuccessor(opID int) bool {
-	if (opID + 1) % s.ins.OpsXJob == 0 {
-		return false
-	}
-	return true
+	return (opID+1)%s.ins.OpsXJob != 0
 }
 
 func (s *Solution) HasMachineSuccessor(machPos int) bool {
-	if (machPos + 1) % s.ins.OpsXMach == 0 {
-		return false
-	}
-	return true
+	return (machPos+1)%s.ins.OpsXMach != 0
 }
 
 func (s *Solution) clone() *Solution {
@@ -130,84 +127,68 @@ func (s *Solution) clone() *Solution {
 	for i, mOp := range s.machines {
 		newMachines[i] = newDigraph.Ops[mOp.ID]
 	}
-	newSol := &Solution{
-		ins: s.ins,
-		digraph: newDigraph,
-		cost: s.cost,
+	return &Solution{
+		ins:      s.ins,
+		digraph:  newDigraph,
+		cost:     s.cost,
+		makespan: s.makespan,
+		cicledV:  s.cicledV,
 		machines: newMachines,
 	}
-	return newSol
 }
 
-func (s *Solution) Fly() *Solution {
-	neigh := s.clone()
-	
-	machSelected := s.ins.rng.IntN(s.ins.M)
-	startIdx := machSelected * s.ins.OpsXMach
+// repair makes a cicled solution feasible
+func (s *Solution) repair() {
+	ins := s.ins
+	nOps := len(s.machines)
+	orig := make([]*Operation, nOps)
+	copy(orig, s.machines)
 
-	k := s.ins.OpsXMach / 3
-	if k < 2 {
-		k = 2 // if instance too small
+	rank := make([]int, nOps) // by ID: number of unscheduled operations in its machine (before them)
+	pos := make([]int, nOps)  // by ID: original position in its machine
+	for i, op := range orig {
+		pos[op.ID] = i % ins.OpsXMach
+		rank[op.ID] = i % ins.OpsXMach
 	}
 
-	// if OpsXMach too small, trivial swap
-	if s.ins.OpsXMach < 4 {
-		posA := s.ins.rng.IntN(s.ins.OpsXMach)
-		posB := s.ins.rng.IntN(s.ins.OpsXMach)
-		neigh.swapMachine(machSelected, posA, posB)
-		neigh.ComputeCost()
-		return neigh
-	}
-
-	// cherry pick start indexes
-	b1 := s.ins.rng.IntN(s.ins.OpsXMach - 2 * k + 1)
-	b2 := b1 + k + s.ins.rng.IntN(s.ins.OpsXMach - (b1 + k) - k + 1)
-
-	// swap
-	for i := 0; i < k; i++ {
-		tmp := neigh.machines[startIdx + b1 + i]
-		neigh.machines[startIdx + b1 + i] = neigh.machines[startIdx + b2 + i]
-		neigh.machines[startIdx + b2 + i] = tmp
-	}
-
-	neigh.reconfigureMachineBlock(machSelected)
-	
-	neigh.ComputeCost()
-
-	neigh.debugCheck("Fly")
-	return neigh
-}
-
-func (s *Solution) reconfigureMachineBlock(mach int) {
-	start := mach * s.ins.OpsXMach
-	end := start + s.ins.OpsXMach
-
-	for i := start; i < end; i++ {
-		op := s.machines[i]
-
-		op.InDegree = 0
-		
-		if op.ID % s.ins.OpsXJob != 0 {
-			op.InDegree++
+	nextOp := make([]int, ins.N) // how many jobs has the ith job processed
+	rows := make([][]*Operation, ins.M)
+	for step := 0; step < nOps; step++ {
+		best, bestRank, ties := -1, 1<<30, 0
+		// Each cicle, it schedules an operation for job j
+		for j := 0; j < ins.N; j++ {
+			if nextOp[j] >= ins.OpsXJob {
+				continue
+			}
+			id := j * ins.OpsXJob + nextOp[j]
+			if rank[id] < bestRank {
+				best, bestRank, ties = id, rank[id], 1
+			} else if rank[id] == bestRank {
+				ties++
+				if ins.rng.IntN(ties) == 0 {
+					best = id
+				}
+			}
 		}
-
-		if i > start {
-			op.InDegree++
+		op := s.digraph.Ops[best]
+		m := op.Machine
+		rows[m] = append(rows[m], op)
+		// Lowers rank for subsequent operations
+		for q := pos[best] + 1; q < ins.OpsXMach; q++ {
+			rank[orig[m * ins.OpsXMach + q].ID]-- 
 		}
+		nextOp[best / ins.OpsXJob]++
+	}
 
-		// connect to next op
-		if i < end - 1 {
-			op.NextMachine = s.machines[i + 1].ID
-		} else {
-			op.NextMachine = -1
+	i := 0
+	for _, row := range rows {
+		for _, op := range row {
+			s.machines[i] = op
+			i++
 		}
 	}
+	s.rebuildArcs()
 }
-
-func (s *Solution) Feasible() bool {
-	return s.cicledV == 0
-}
-
 
 // String creates a representation of the solution ordered by machine.
 func (s *Solution) String() string {
@@ -217,7 +198,6 @@ func (s *Solution) String() string {
 		b.WriteRune('[')
 		for o := 0; o < s.ins.OpsXMach; o++ {
 			b.WriteRune('[')
-			// Writing operation data
 			id := s.machines[counter].ID
 			b.WriteString(strconv.Itoa(s.machines[counter].Job))
 			b.WriteString(", ")
@@ -225,13 +205,11 @@ func (s *Solution) String() string {
 			b.WriteString(strconv.Itoa(posJob))
 			b.WriteString(", ")
 			b.WriteString(strconv.Itoa(s.machines[counter].Span))
-			
 			b.WriteString("], ")
 			counter++
 		}
 		b.WriteRune(']')
 		b.WriteRune('\n')
-
 	}
 	b.WriteString("Makespan: ")
 	b.WriteString(strconv.Itoa(s.makespan))
@@ -249,8 +227,7 @@ func (s *Solution) String() string {
 	return b.String()
 }
 
-
-// Cheat
+// debugCheck checks the solutions consistency (only with debug = true).
 func (s *Solution) debugCheck(origen string) {
 	for i, op := range s.digraph.Ops {
 		if op.ID != i || op.Job != i/s.ins.OpsXJob {
@@ -263,11 +240,12 @@ func (s *Solution) debugCheck(origen string) {
 			panic(fmt.Sprintf("%s: machines[%d] no apunta al mismo objeto que digraph.Ops", origen, i))
 		}
 	}
-	if !s.arcsConsistent() { // la de rebuildArcs de antes
+	if !s.arcsConsistent() {
 		panic(origen + ": arcos desincronizados")
 	}
 }
 
+// rebuildArcs recalculates InDegree, NextJob and NextMachine in s.machines.
 func (s *Solution) rebuildArcs() {
 	for _, op := range s.digraph.Ops {
 		op.InDegree, op.NextJob, op.NextMachine = 0, -1, -1
@@ -290,8 +268,8 @@ func (s *Solution) rebuildArcs() {
 	}
 }
 
-// arcsConsistent devuelve false si los arcos no correspondían a s.machines
-// (y los deja corregidos).
+// arcsConsistent returns false if archs do not correspond to s.machines
+// (and corrects them).
 func (s *Solution) arcsConsistent() bool {
 	type st struct{ in, nj, nm int }
 	antes := make([]st, len(s.digraph.Ops))

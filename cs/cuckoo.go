@@ -1,106 +1,127 @@
 package cs
 
-import "math/rand/v2"
+import (
+	"math"
+	"math/rand/v2"
+)
 
+// An egg represents a solution of the problem
 type Egg interface {
-	Neighbour() Egg
-	Fly() Egg
-	Cost() float64
-	String() string
-	//	Feasible() bool
+	Walk(k int) Egg // we get k neighbours movements, and just after that, an evaluation
+	Cost() float64 // gets the cost of the egg
+	Makespan() int // gets the makespan of the egg
+	Feasible() bool // indicates if the solution is feasible
+	String() string // string representation of the egg
 }
 
 type EggFactory func() Egg
 
-type CuckooSearch struct {
-	nestsNumber int
-	maxGen int
-	eggRejection float64
-	Hatch EggFactory
-	Nests []Egg
-	BestSol Egg
-	rng *rand.Rand	
+// Config gathers the algorithm's params
+type Config struct {
+	Seed uint64
+	Nests int
+	MaxEvals int // limit of how many times cost is called
+	PA float64 // probability of an egg getting ditched
+	Beta float64 // parameter for the Pareto distribution
+	KMax int     // maximum of movements when doing a walk
 }
 
-func NewCuckooSearch(seed uint64, numberNests, numberGenerations int, rejectProb float64, f EggFactory) *CuckooSearch {
-	pcg := rand.NewPCG(seed, 0)
-	generator := rand.New(pcg)
+// Point records an improvement in the cost of a solution.
+type Point struct {
+	Evals    int
+	Makespan int
+	Feasible bool
+}
+
+type CuckooSearch struct {
+	cfg     Config
+	Hatch   EggFactory // A function that gets random solutions
+	evals   func() int // how many evals have been made
+	Nests   []Egg
+	BestSol Egg
+	History []Point // The history of improvement in bestsol
+	rng     *rand.Rand
+}
+
+func NewCuckooSearch(cfg Config, f EggFactory, evals func() int) *CuckooSearch {
+	generator := rand.New(rand.NewPCG(cfg.Seed, 1))
 	cs := &CuckooSearch{
-		nestsNumber: numberNests,
-		maxGen: numberGenerations,
-		eggRejection: rejectProb,
+		cfg:   cfg,
 		Hatch: f,
-		rng: generator,
+		evals: evals,
+		rng:   generator,
 	}
 	cs.InitNests()
 	return cs
 }
 
 func (c *CuckooSearch) InitNests() {
-	c.Nests = make([]Egg, c.nestsNumber)
-	for i, _ := range c.Nests {
+	c.Nests = make([]Egg, c.cfg.Nests)
+	for i := range c.Nests {
 		c.Nests[i] = c.Hatch()
-		if i == 0 {
-			c.BestSol = c.Nests[i]
-		} else if c.Nests[i].Cost() < c.BestSol.Cost() {
-			c.BestSol = c.Nests[i]
-		}
+		c.updateBest(c.Nests[i])
 	}
-	
+}
+
+func (c *CuckooSearch) updateBest(e Egg) {
+	if c.BestSol == nil || e.Cost() < c.BestSol.Cost() {
+		c.BestSol = e
+		c.History = append(c.History, Point{c.evals(), e.Makespan(), e.Feasible()})
+	}
 }
 
 func (c *CuckooSearch) Search() Egg {
-	for iter := 0; iter < c.maxGen; iter++ {
+	for c.evals() < c.cfg.MaxEvals {
 		c.layEggs()
 	}
 	return c.BestSol
 }
 
-
+// layEggs: each cuckoo hatchs (Lévy flight) and it is put against a random nest
+// then, the ditching phase begins.
 func (c *CuckooSearch) layEggs() {
-	for i := 0; i < c.nestsNumber; i++ {
-		nEgg := c.flight(c.Nests[i])
-		indComp := c.rng.IntN(c.nestsNumber)
-		for indComp == i {
-			indComp = c.rng.IntN(c.nestsNumber)
+	n := len(c.Nests)
+	for i := range c.Nests {
+		if c.evals() >= c.cfg.MaxEvals {
+			return
 		}
-		if nEgg.Cost() < c.Nests[indComp].Cost() {
-			c.Nests[indComp] = nEgg
-			if nEgg.Cost() < c.BestSol.Cost() {
-				c.BestSol = nEgg
-			}
+		nEgg := c.flight(c.Nests[i])
+
+		j := c.rng.IntN(n - 1)
+		if j >= i {
+			j++
+		}
+		if nEgg.Cost() <= c.Nests[j].Cost() {
+			c.Nests[j] = nEgg
+			c.updateBest(nEgg)
 		}
 	}
 	c.rejectEggs()
 }
 
-// rejectEggs does the rejection of cuckoos step
-// according to c.eggRejection for each egg
+// rejectEggs ditches every nest with probabilty PA
+// the new egg layed in the nest is obtained through a flight
 func (c *CuckooSearch) rejectEggs() {
-	for i, _ := range c.Nests{
-		prob := c.rng.Float64()
-		if prob <= c.eggRejection {
-			c.Nests[i] = c.Hatch()
+	for i := range c.Nests {
+		if c.evals() >= c.cfg.MaxEvals {
+			return
 		}
-		if c.Nests[i].Cost() < c.BestSol.Cost() {
-			c.BestSol = c.Nests[i]
+		if c.Nests[i] == c.BestSol {
+			continue
+		}
+		if c.rng.Float64() < c.cfg.PA {
+			donor := c.Nests[c.rng.IntN(len(c.Nests))]
+			c.Nests[i] = donor.Walk(c.cfg.KMax)
+			c.updateBest(c.Nests[i])
 		}
 	}
 }
 
-
-// flight does a Lévy Flight on an egg
+// flight: discrete Lévy Flight. The k movements obtained through
+// a Pareto distribution (weighted tail): almost always k=1, rarely a bigger number.
 func (c *CuckooSearch) flight(e Egg) Egg {
-	num := c.rng.Float64()
-
-	switch {
-	case num < 0.2:
-		return e.Neighbour()
-	case num < 0.4:
-		return e.Neighbour().Neighbour()
-	case num < 0.8:
-		return e.Neighbour().Neighbour().Neighbour()
-	default:
-		return e.Fly()
-	}
+	u := 1 - c.rng.Float64() // in (0,1]
+	kf := math.Pow(u, -1/c.cfg.Beta)
+	k := int(min(kf, float64(c.cfg.KMax)))
+	return e.Walk(k)
 }
